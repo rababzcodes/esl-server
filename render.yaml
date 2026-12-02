@@ -1,0 +1,16 @@
+# Render.com setup. In Render: New > Blueprint > pick this GitHub repo.
+services:
+  - type: web
+    name: esl-server-demo
+    runtime: python
+    plan: free            # change to "starter" so it never sleeps
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /api/health
+    envVars:
+      - key: DEMO_PASSWORD
+        sync: false       # Render asks you to type it
+      - key: DEMO_USER
+        value: admin
+      - key: SEED_DEMO
+        value: "1"

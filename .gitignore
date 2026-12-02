@@ -1,0 +1,8 @@
+esl.db
+output/
+__pycache__/
+.pytest_cache/
+.venv/
+.env
+
+esl-server/

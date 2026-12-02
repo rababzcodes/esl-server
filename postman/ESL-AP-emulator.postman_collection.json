@@ -1,0 +1,490 @@
+{
+  "info": {
+    "_postman_id": "a59054f2-cdb5-4006-8a14-eaf11a131b7e",
+    "name": "ESL Server - AP emulator",
+    "description": "Postman plays the AP.\n\n1. Set the variables (collection > Variables): base_url, password.\n2. Run **1. AP poll** and open the Visualize tab.\n3. Run **2. AP confirm**.\n4. Change a price with **5**, wait 5 seconds, and poll again.\n\nWhen the real AP arrives, it does what requests 1 and 2 do.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "AP emulator (Postman acts as the AP)",
+      "item": [
+        {
+          "name": "1. AP poll: collect new label pictures",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-AP-Key",
+                "value": "{{password}}",
+                "description": "AP key (same as the demo password)"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/ap/v1/poll?ap_id={{ap_id}}&store={{store}}&info=Postman AP emulator",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "ap",
+                "v1",
+                "poll"
+              ],
+              "query": [
+                {
+                  "key": "ap_id",
+                  "value": "{{ap_id}}"
+                },
+                {
+                  "key": "store",
+                  "value": "{{store}}"
+                },
+                {
+                  "key": "info",
+                  "value": "Postman AP emulator"
+                }
+              ]
+            },
+            "description": "What a real AP does every few seconds: ask the server for new label pictures. Open the **Visualize** tab in the response to see the labels."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const resp = pm.response.json();",
+                  "const jobs = resp.jobs || [];",
+                  "pm.collectionVariables.set(\"job_ids\", JSON.stringify(jobs.map(j => j.job_id)));",
+                  "pm.test(\"AP reached the server\", () => pm.response.to.have.status(200));",
+                  "console.log(`AP collected ${jobs.length} label picture(s)`);",
+                  "",
+                  "const template = `",
+                  "<style>",
+                  " body{font-family:Segoe UI,Arial,sans-serif;background:#f4f6f9;margin:0;padding:16px;color:#14213a}",
+                  " h3{margin:0 0 4px} p{margin:0 0 14px;color:#64708a;font-size:13px}",
+                  " .shelf{display:flex;flex-wrap:wrap;gap:14px;background:linear-gradient(#e9edf2,#dde3ea);padding:16px;border-radius:10px}",
+                  " .lab{background:#fff;border-radius:6px;padding:8px;box-shadow:0 3px 8px rgba(0,0,0,.12)}",
+                  " .lab img{display:block;max-width:300px} .lab div{font-size:12px;margin-top:6px;color:#64708a}",
+                  " .none{padding:30px;text-align:center;color:#64708a;background:#fff;border-radius:10px}",
+                  "</style>",
+                  "<h3>AP {{ap}}: {{count}} label(s) collected</h3>",
+                  "<p>Now run \"2. AP confirm: all labels OK\" so the server marks them as updated.</p>",
+                  "{{#if count}}",
+                  "<div class=\"shelf\">",
+                  "{{#each jobs}}",
+                  " <div class=\"lab\"><img src=\"data:image/png;base64,{{png_base64}}\"><div><b>{{label_id}}</b> \u00b7 job {{job_id}} \u00b7 size {{model}}\"</div></div>",
+                  "{{/each}}",
+                  "</div>",
+                  "{{else}}",
+                  "<div class=\"none\">Nothing new for this AP. Change a price (request 5) or upload Excel, then poll again.</div>",
+                  "{{/if}}`;",
+                  "pm.visualizer.set(template, { jobs: jobs, count: jobs.length, ap: pm.collectionVariables.get(\"ap_id\") });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "2. AP confirm: all labels OK",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-AP-Key",
+                "value": "{{password}}",
+                "description": "AP key (same as the demo password)"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/ap/v1/result",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "ap",
+                "v1",
+                "result"
+              ]
+            },
+            "description": "The AP tells the server the labels now show the new picture. Uses the job ids from request 1.",
+            "body": {
+              "mode": "raw",
+              "raw": "{{result_body}}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const ids = JSON.parse(pm.collectionVariables.get(\"job_ids\") || \"[]\");",
+                  "const results = ids.map(id => ({ job_id: id, ok: true, battery: 90 + Math.floor(Math.random() * 10) }));",
+                  "pm.collectionVariables.set(\"result_body\", JSON.stringify({ ap_id: pm.collectionVariables.get(\"ap_id\"), results: results }, null, 2));",
+                  "if (!ids.length) console.log(\"No jobs saved. Run '1. AP poll' first.\");"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Server accepted the result\", () => pm.response.to.have.status(200));",
+                  "pm.collectionVariables.set(\"job_ids\", \"[]\");"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "3. AP report: labels failed (test)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-AP-Key",
+                "value": "{{password}}",
+                "description": "AP key (same as the demo password)"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/ap/v1/result",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "ap",
+                "v1",
+                "result"
+              ]
+            },
+            "description": "Pretend the labels did not answer. The server retries, then marks them failed after 3 tries.",
+            "body": {
+              "mode": "raw",
+              "raw": "{{result_body}}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const ids = JSON.parse(pm.collectionVariables.get(\"job_ids\") || \"[]\");",
+                  "const results = ids.map(id => ({ job_id: id, ok: false, error: \"Label did not answer (test)\" }));",
+                  "pm.collectionVariables.set(\"result_body\", JSON.stringify({ ap_id: pm.collectionVariables.get(\"ap_id\"), results: results }, null, 2));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Server accepted the result\", () => pm.response.to.have.status(200));",
+                  "pm.collectionVariables.set(\"job_ids\", \"[]\");"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Server (what the store / SAP side does)",
+      "item": [
+        {
+          "name": "4. Upload Excel",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/import",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "import"
+              ]
+            },
+            "description": "Pick an .xlsx file in the Body tab (key: file).",
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "file",
+                  "type": "file",
+                  "src": []
+                }
+              ]
+            },
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "admin",
+                  "type": "string"
+                },
+                {
+                  "key": "password",
+                  "value": "{{password}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": []
+        },
+        {
+          "name": "5. Change a price now",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/prices",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "prices"
+              ]
+            },
+            "description": "Change the price of one product. Then run 1 again: the AP gets only that label.",
+            "body": {
+              "mode": "raw",
+              "raw": "[\n  {\n    \"store\": \"S001\",\n    \"sku\": \"100001\",\n    \"price\": 5.95\n  }\n]",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "admin",
+                  "type": "string"
+                },
+                {
+                  "key": "password",
+                  "value": "{{password}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": []
+        },
+        {
+          "name": "6. Start an offer",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/prices",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "prices"
+              ]
+            },
+            "description": "Offer price for one product (shows the red OFFER band).",
+            "body": {
+              "mode": "raw",
+              "raw": "[\n  {\n    \"store\": \"S001\",\n    \"sku\": \"100005\",\n    \"price\": 7.0,\n    \"promo_price\": 5.5\n  }\n]",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "admin",
+                  "type": "string"
+                },
+                {
+                  "key": "password",
+                  "value": "{{password}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": []
+        },
+        {
+          "name": "7. Run server worker now",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/worker/run",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "worker",
+                "run"
+              ]
+            },
+            "description": "The server does this by itself every 5 seconds. Handy to make changes ready right away.",
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "admin",
+                  "type": "string"
+                },
+                {
+                  "key": "password",
+                  "value": "{{password}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": []
+        },
+        {
+          "name": "8. List labels",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/labels",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "labels"
+              ]
+            },
+            "description": "All labels with status (sent, ok, failed) and battery.",
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "admin",
+                  "type": "string"
+                },
+                {
+                  "key": "password",
+                  "value": "{{password}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": []
+        },
+        {
+          "name": "9. List APs",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/aps",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "aps"
+              ]
+            },
+            "description": "Which APs called in and if they are online.",
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "admin",
+                  "type": "string"
+                },
+                {
+                  "key": "password",
+                  "value": "{{password}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": []
+        }
+      ]
+    }
+  ],
+  "variable": [
+    {
+      "key": "base_url",
+      "value": "http://localhost:8000",
+      "description": "Your server: http://localhost:8000 or your Railway link (no / at the end)"
+    },
+    {
+      "key": "password",
+      "value": "",
+      "description": "Your DEMO_PASSWORD (empty if you did not set one)"
+    },
+    {
+      "key": "ap_id",
+      "value": "AP-S001-1"
+    },
+    {
+      "key": "store",
+      "value": "S001"
+    },
+    {
+      "key": "job_ids",
+      "value": "[]"
+    },
+    {
+      "key": "result_body",
+      "value": ""
+    }
+  ]
+}

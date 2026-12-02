@@ -1,0 +1,6 @@
+.venv
+esl.db
+output
+__pycache__
+.pytest_cache
+.git
