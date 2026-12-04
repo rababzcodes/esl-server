@@ -183,11 +183,18 @@ def api_labels(store: str | None = None, status: str | None = None, s: Session =
         q = q.where(Label.store_code == store)
     if status:
         q = q.where(Label.status == status)
-    return [
-        {"id": l.id, "store": l.store_code, "model": l.model, "sku": l.sku, "ap_id": l.ap_id, "status": l.status,
-         "battery": l.battery, "last_update_at": l.last_update_at}
-        for l in s.scalars(q.order_by(Label.id))
-    ]
+    out = []
+    for l in s.scalars(q.order_by(Label.id)):
+        item = {"id": l.id, "store": l.store_code, "model": l.model, "sku": l.sku, "ap_id": l.ap_id,
+                "status": l.status, "battery": l.battery, "last_update_at": l.last_update_at}
+        # Price the label shows now (promo first). The custom AP firmware reads "id" + "price" + "currency".
+        content = services.label_content(s, l)
+        if content is not None:
+            shown = content.promo_price if content.promo_price is not None else content.price
+            item["price"] = round(float(shown), 2)
+            item["currency"] = config.CURRENCY
+        out.append(item)
+    return out
 
 
 @app.get("/api/labels/{label_id}/preview.png")
