@@ -176,6 +176,23 @@ def api_refresh(label_id: str, s: Session = Depends(get_session)):
     return {"ok": True}
 
 
+def _ascii(text, limit):
+    """Tag font is ASCII only: drop other characters and cut to the field size."""
+    text = "".join(ch for ch in str(text or "") if 32 <= ord(ch) <= 126)
+    return " ".join(text.split())[:limit]
+
+
+def _tag_lines(content, promo):
+    lines = {
+        "line_title": _ascii(content.name, 32),
+        "line_sub": _ascii(content.unit, 24),
+        "line_code": _ascii(f"SKU {content.sku}" if content.sku else "", 24),
+        "line_foot": "PROMO" if promo else "",
+        "line_note": _ascii(f"was {float(content.price):.2f}", 24) if promo else "",
+    }
+    return lines
+
+
 @app.get("/api/labels")
 def api_labels(store: str | None = None, status: str | None = None, s: Session = Depends(get_session)):
     q = select(Label)
@@ -190,9 +207,12 @@ def api_labels(store: str | None = None, status: str | None = None, s: Session =
         # Price the label shows now (promo first). The custom AP firmware reads "id" + "price" + "currency".
         content = services.label_content(s, l)
         if content is not None:
-            shown = content.promo_price if content.promo_price is not None else content.price
+            promo = content.promo_price is not None
+            shown = content.promo_price if promo else content.price
             item["price"] = round(float(shown), 2)
             item["currency"] = config.CURRENCY
+            # Label lines the tag draws itself (ASCII, short). See firmware/tag price tag layout.
+            item.update(_tag_lines(content, promo))
         out.append(item)
     return out
 
